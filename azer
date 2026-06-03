@@ -1,0 +1,561 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+
+local Player = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- Variables
+local Flying = false
+local FlySpeed = 50
+local HighlightEnabled = true
+local FOVRadius = 50
+local AimbotEnabled = true
+local NPCDetectorEnabled = true
+local IsAiming = false
+local CurrentTarget = nil 
+local AntiFlingEnabled = true 
+local NoclipEnabled = false
+local XrayEnabled = false
+local GuiVisible = true 
+
+local Keys = { W = false, A = false, S = false, D = false, Up = false, Down = false }
+local CachedNPCs = {}
+local OriginalTransparencies = {}
+local LastNPCCheck = 0
+local WorkspaceConnection = nil
+
+-- GUI CREATION
+local Gui = Instance.new("ScreenGui")
+Gui.Name = "HoangAnGUI"
+Gui.ResetOnSpawn = false
+Gui.IgnoreGuiInset = false
+Gui.Parent = Player:WaitForChild("PlayerGui")
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 220, 0, 520) -- Slightly expanded height to fit Xray button comfortably
+Frame.Position = UDim2.new(0, 20, 0.5, -260)
+Frame.BackgroundColor3 = Color3.fromRGB(0, 0, 0) 
+Frame.BorderSizePixel = 0
+Frame.Active = true
+Frame.Visible = GuiVisible
+Frame.Parent = Gui
+
+local FrameStroke = Instance.new("UIStroke")
+FrameStroke.Thickness = 2
+FrameStroke.Color = Color3.fromRGB(255, 255, 255)
+FrameStroke.Parent = Frame
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(0.9, 0, 0.05, 0)
+TitleLabel.Position = UDim2.new(0.05, 0, 0.02, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Font = Enum.Font.SourceSansBold
+TitleLabel.TextSize = 22
+TitleLabel.Text = "Azerscript"
+TitleLabel.Parent = Frame
+
+local FlyButton = Instance.new("TextButton")
+FlyButton.Size = UDim2.new(0.9, 0, 0.05, 0)
+FlyButton.Position = UDim2.new(0.05, 0, 0.09, 0)
+FlyButton.BackgroundTransparency = 1
+FlyButton.Font = Enum.Font.SourceSansBold
+FlyButton.TextSize = 18
+FlyButton.Text = "Fly: OFF"
+FlyButton.Parent = Frame
+
+local SpeedBox = Instance.new("TextBox")
+SpeedBox.Size = UDim2.new(0.9, 0, 0.05, 0)
+SpeedBox.Position = UDim2.new(0.05, 0, 0.16, 0)
+SpeedBox.BackgroundTransparency = 1
+SpeedBox.Font = Enum.Font.SourceSansBold
+SpeedBox.TextSize = 16
+SpeedBox.Text = "50"
+SpeedBox.PlaceholderText = "Fly Speed"
+SpeedBox.Parent = Frame
+
+local HighlightButton = Instance.new("TextButton")
+HighlightButton.Size = UDim2.new(0.9, 0, 0.05, 0)
+HighlightButton.Position = UDim2.new(0.05, 0, 0.23, 0)
+HighlightButton.BackgroundTransparency = 1
+HighlightButton.Font = Enum.Font.SourceSansBold
+HighlightButton.TextSize = 18
+HighlightButton.Text = "Rainbow Highlight: ON"
+HighlightButton.Parent = Frame
+
+local FOVBox = Instance.new("TextBox")
+FOVBox.Size = UDim2.new(0.9, 0, 0.05, 0)
+FOVBox.Position = UDim2.new(0.05, 0, 0.30, 0)
+FOVBox.BackgroundTransparency = 1
+FOVBox.Font = Enum.Font.SourceSansBold
+FOVBox.TextSize = 16
+FOVBox.Text = "50"
+FOVBox.PlaceholderText = "FOV Size (1-500)"
+FOVBox.Parent = Frame
+
+local AimbotToggleButton = Instance.new("TextButton")
+AimbotToggleButton.Size = UDim2.new(0.9, 0, 0.05, 0)
+AimbotToggleButton.Position = UDim2.new(0.05, 0, 0.37, 0)
+AimbotToggleButton.BackgroundTransparency = 1
+AimbotToggleButton.Font = Enum.Font.SourceSansBold
+AimbotToggleButton.TextSize = 18
+AimbotToggleButton.Text = "Aimbot: ON"
+AimbotToggleButton.Parent = Frame
+
+local AntiFlingButton = Instance.new("TextButton")
+AntiFlingButton.Size = UDim2.new(0.9, 0, 0.05, 0)
+AntiFlingButton.Position = UDim2.new(0.05, 0, 0.44, 0)
+AntiFlingButton.BackgroundTransparency = 1
+AntiFlingButton.Font = Enum.Font.SourceSansBold
+AntiFlingButton.TextSize = 18
+AntiFlingButton.Text = "Anti-Fling: ON"
+AntiFlingButton.Parent = Frame
+
+local NoclipButton = Instance.new("TextButton")
+NoclipButton.Size = UDim2.new(0.9, 0, 0.05, 0)
+NoclipButton.Position = UDim2.new(0.05, 0, 0.51, 0)
+NoclipButton.BackgroundTransparency = 1
+NoclipButton.Font = Enum.Font.SourceSansBold
+NoclipButton.TextSize = 18
+NoclipButton.Text = "Noclip: OFF"
+NoclipButton.Parent = Frame
+
+local TPToolButton = Instance.new("TextButton")
+TPToolButton.Size = UDim2.new(0.9, 0, 0.05, 0)
+TPToolButton.Position = UDim2.new(0.05, 0, 0.58, 0)
+TPToolButton.BackgroundTransparency = 1
+TPToolButton.Font = Enum.Font.SourceSansBold
+TPToolButton.TextSize = 18
+TPToolButton.Text = "Get Teleport Tool"
+TPToolButton.Parent = Frame
+
+local XrayButton = Instance.new("TextButton")
+XrayButton.Size = UDim2.new(0.9, 0, 0.05, 0)
+XrayButton.Position = UDim2.new(0.05, 0, 0.65, 0)
+XrayButton.BackgroundTransparency = 1
+XrayButton.Font = Enum.Font.SourceSansBold
+XrayButton.TextSize = 18
+XrayButton.Text = "X-Ray: OFF"
+XrayButton.Parent = Frame
+
+local PlayerTPBox = Instance.new("TextBox")
+PlayerTPBox.Size = UDim2.new(0.9, 0, 0.05, 0)
+PlayerTPBox.Position = UDim2.new(0.05, 0, 0.74, 0)
+PlayerTPBox.BackgroundTransparency = 1
+PlayerTPBox.Font = Enum.Font.SourceSansBold
+PlayerTPBox.TextSize = 16
+PlayerTPBox.Text = ""
+PlayerTPBox.PlaceholderText = "Enter Player Name..."
+PlayerTPBox.Parent = Frame
+
+local PlayerTPButton = Instance.new("TextButton")
+PlayerTPButton.Size = UDim2.new(0.9, 0, 0.05, 0)
+PlayerTPButton.Position = UDim2.new(0.05, 0, 0.81, 0)
+PlayerTPButton.BackgroundTransparency = 1
+PlayerTPButton.Font = Enum.Font.SourceSansBold
+PlayerTPButton.TextSize = 18
+PlayerTPButton.Text = "Teleport to Player"
+PlayerTPButton.Parent = Frame
+
+-- FOV Circle Visual
+local FOVCircle = Instance.new("Frame")
+FOVCircle.Name = "FOVCircle"
+FOVCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+FOVCircle.Size = UDim2.fromOffset(FOVRadius * 2, FOVRadius * 2)
+FOVCircle.BackgroundTransparency = 1 
+FOVCircle.Parent = Gui
+
+local CircleUIStroke = Instance.new("UIStroke")
+CircleUIStroke.Thickness = 2
+CircleUIStroke.Color = Color3.fromRGB(255, 255, 255)
+CircleUIStroke.Parent = FOVCircle
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(1, 0)
+Corner.Parent = FOVCircle
+
+-- GUI DRAGGING
+local Dragging = false
+local DragInput, DragStart, StartPosition
+
+local function updateDrag(input)
+    local delta = input.Position - DragStart
+    Frame.Position = UDim2.new(StartPosition.X.Scale, StartPosition.X.Offset + delta.X, StartPosition.Y.Scale, StartPosition.Y.Offset + delta.Y)
+end
+
+Frame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        Dragging = true
+        DragStart = input.Position
+        StartPosition = Frame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then Dragging = false end
+        end)
+    end
+end)
+
+Frame.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then DragInput = input end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if input == DragInput and Dragging then updateDrag(input) end
+end)
+
+local function getCharacter()
+    local Character = Player.Character
+    if not Character then return nil end
+    return Character, Character:FindFirstChildOfClass("Humanoid"), Character:FindFirstChild("HumanoidRootPart")
+end
+
+-- TARGET VALIDATION
+local function isTargetValid(Part)
+    if not Part or not Part:IsDescendantOf(workspace) then return false end
+    local Model = Part.Parent
+    if not Model then return false end
+    
+    local Humanoid = Model:FindFirstChildOfClass("Humanoid")
+    if not Humanoid or Humanoid.Health <= 1 or Humanoid:GetState() == Enum.HumanoidStateType.Dead or not Model:FindFirstChild("HumanoidRootPart") then 
+        return false 
+    end
+    
+    local TargetPlr = Players:GetPlayerFromCharacter(Model)
+    if TargetPlr and not TargetPlr.Parent then return false end
+    
+    return true
+end
+
+-- OPTIMIZED NPC CACHING SYSTEM
+local function updateNPCCache()
+    if not NPCDetectorEnabled then table.clear(CachedNPCs) return end
+    local NewCache = {}
+    for _, Descendant in ipairs(workspace:GetChildren()) do
+        if Descendant:IsA("Model") and Descendant:FindFirstChildOfClass("Humanoid") and not Players:GetPlayerFromCharacter(Descendant) then
+            table.insert(NewCache, Descendant)
+        end
+    end
+    CachedNPCs = NewCache
+end
+
+local function updateHighlightState(Character)
+    if not Character or Character == Player.Character then return end
+    local Highlight = Character:FindFirstChild("RainbowHighlight")
+    
+    if HighlightEnabled and isTargetValid(Character:FindFirstChild("HumanoidRootPart")) then
+        if not Highlight then
+            Highlight = Instance.new("Highlight")
+            Highlight.Name = "RainbowHighlight"
+            Highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            Highlight.FillTransparency = 0.5
+            Highlight.OutlineTransparency = 0
+            Highlight.Parent = Character
+        end
+        Highlight.Enabled = true
+    else
+        if Highlight then Highlight.Enabled = false end
+    end
+end
+
+-- LIGHTWEIGHT TARGET FINDER
+local function getClosestTarget()
+    local ClosestTarget = nil
+    local MaxDistance = FOVRadius
+    local MousePos = UIS:GetMouseLocation()
+
+    local function checkCharacter(Char)
+        if not Char or Char == Player.Character then return end
+        local Head = Char:FindFirstChild("Head")
+        
+        if Head and isTargetValid(Head) then
+            local ScreenPos, OnScreen = Camera:WorldToViewportPoint(Head.Position)
+            if OnScreen then
+                local Distance = (Vector2.new(ScreenPos.X, ScreenPos.Y) - MousePos).Magnitude
+                if Distance < MaxDistance then
+                    ClosestTarget = Head
+                    MaxDistance = Distance
+                end
+            end
+        end
+    end
+
+    for _, Plr in ipairs(Players:GetPlayers()) do
+        checkCharacter(Plr.Character)
+    end
+
+    if NPCDetectorEnabled then
+        for _, Npc in ipairs(CachedNPCs) do
+            checkCharacter(Npc)
+        end
+    end
+
+    return ClosestTarget
+end
+
+-- UI Connections
+HighlightButton.MouseButton1Click:Connect(function()
+    HighlightEnabled = not HighlightEnabled
+    HighlightButton.Text = HighlightEnabled and "Rainbow Highlight: ON" or "Rainbow Highlight: OFF"
+end)
+
+AimbotToggleButton.MouseButton1Click:Connect(function()
+    AimbotEnabled = not AimbotEnabled
+    AimbotToggleButton.Text = AimbotEnabled and "Aimbot: ON" or "Aimbot: OFF"
+    FOVCircle.Visible = AimbotEnabled
+    if not AimbotEnabled then CurrentTarget = nil end
+end)
+
+AntiFlingButton.MouseButton1Click:Connect(function()
+    AntiFlingEnabled = not AntiFlingEnabled
+    AntiFlingButton.Text = AntiFlingEnabled and "Anti-Fling: ON" or "Anti-Fling: OFF"
+end)
+
+NoclipButton.MouseButton1Click:Connect(function()
+    NoclipEnabled = not NoclipEnabled
+    NoclipButton.Text = NoclipEnabled and "Noclip: ON" or "Noclip: OFF"
+end)
+
+XrayButton.MouseButton1Click:Connect(function()
+    XrayEnabled = not XrayEnabled
+    XrayButton.Text = XrayEnabled and "X-Ray: ON" or "X-Ray: OFF"
+    
+    if XrayEnabled then
+        -- Map existing parts and turn transparent
+        for _, v in ipairs(workspace:GetDescendants()) do
+            if v:IsA("BasePart") and not v:IsDescendantOf(Player.Character) then
+                OriginalTransparencies[v] = v.Transparency
+                v.Transparency = 0.5
+            end
+        end
+        -- Handle newly added parts smoothly
+        WorkspaceConnection = workspace.DescendantAdded:Connect(function(v)
+            if v:IsA("BasePart") and not v:IsDescendantOf(Player.Character) then
+                OriginalTransparencies[v] = v.Transparency
+                v.Transparency = 0.5
+            end
+        end)
+    else
+        if WorkspaceConnection then WorkspaceConnection:Disconnect() WorkspaceConnection = nil end
+        -- Revert map back to baseline defaults
+        for part, trans in pairs(OriginalTransparencies) do
+            if part and part.Parent then
+                part.Transparency = trans
+            end
+        end
+        table.clear(OriginalTransparencies)
+    end
+end)
+
+FlyButton.MouseButton1Click:Connect(function()
+    local Character, Humanoid, HRP = getCharacter()
+    if not Character or not Humanoid or not HRP then return end
+    Flying = not Flying
+
+    if Flying then
+        Humanoid.PlatformStand = true
+        Humanoid.AutoRotate = false
+        local BV = HRP:FindFirstChild("FlyVelocity") or Instance.new("BodyVelocity")
+        BV.Name = "FlyVelocity"
+        BV.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+        BV.Velocity = Vector3.zero
+        BV.Parent = HRP
+        FlyButton.Text = "Fly: ON"
+    else
+        Humanoid.PlatformStand = false
+        Humanoid.AutoRotate = true
+        local BV = HRP:FindFirstChild("FlyVelocity")
+        if BV then BV:Destroy() end
+        HRP.AssemblyLinearVelocity = Vector3.zero
+        HRP.AssemblyAngularVelocity = Vector3.zero
+        Humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+        FlyButton.Text = "Fly: OFF"
+    end
+end)
+
+TPToolButton.MouseButton1Click:Connect(function()
+    local Character = Player.Character
+    if not Character then return end
+    local Tool = Instance.new("Tool")
+    Tool.Name = "Teleport Tool"
+    Tool.RequiresHandle = false
+    Tool.Activated:Connect(function()
+        local _, _, HRP = getCharacter()
+        if HRP then
+            local MouseLocation = UIS:GetMouseLocation()
+            local RaycastResult = Camera:ViewportPointToRay(MouseLocation.X, MouseLocation.Y)
+            local RaycastParamsInstance = RaycastParams.new()
+            RaycastParamsInstance.FilterType = Enum.RaycastFilterType.Exclude
+            RaycastParamsInstance.FilterDescendantsInstances = {Character}
+            local WorkspaceResult = workspace:Raycast(RaycastResult.Origin, RaycastResult.Direction * 1000, RaycastParamsInstance)
+            if WorkspaceResult then HRP.CFrame = CFrame.new(WorkspaceResult.Position + Vector3.new(0, 3, 0)) end
+        end
+    end)
+    Tool.Parent = Player.Backpack
+end)
+
+PlayerTPButton.MouseButton1Click:Connect(function()
+    local TargetText = string.lower(PlayerTPBox.Text)
+    local _, _, MyHRP = getCharacter()
+    if MyHRP and TargetText ~= "" then
+        for _, TargetPlayer in ipairs(Players:GetPlayers()) do
+            if TargetPlayer ~= Player and (string.sub(string.lower(TargetPlayer.Name), 1, #TargetText) == TargetText or string.sub(string.lower(TargetPlayer.DisplayName), 1, #TargetText) == TargetText) then
+                if TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                    MyHRP.CFrame = TargetPlayer.Character.HumanoidRootPart.CFrame + Vector3.new(0, 3, 0)
+                    break
+                end
+            end
+        end
+    end
+end)
+
+SpeedBox.FocusLost:Connect(function()
+    local Value = tonumber(SpeedBox.Text)
+    if Value then FlySpeed = math.clamp(Value, 1, 500) end
+    SpeedBox.Text = tostring(FlySpeed)
+end)
+
+FOVBox.FocusLost:Connect(function()
+    local Value = tonumber(FOVBox.Text)
+    if Value then FOVRadius = math.clamp(Value, 1, 500) end
+    FOVBox.Text = tostring(FOVRadius)
+end)
+
+UIS.InputBegan:Connect(function(Input, GP)
+    if GP then return end
+    if Input.KeyCode == Enum.KeyCode.W then Keys.W = true end
+    if Input.KeyCode == Enum.KeyCode.A then Keys.A = true end
+    if Input.KeyCode == Enum.KeyCode.S then Keys.S = true end
+    if Input.KeyCode == Enum.KeyCode.D then Keys.D = true end
+    if Input.KeyCode == Enum.KeyCode.Space then Keys.Up = true end
+    if Input.KeyCode == Enum.KeyCode.LeftShift then Keys.Down = true end
+    if Input.KeyCode == Enum.KeyCode.V and not UIS:GetFocusedTextBox() then GuiVisible = not GuiVisible Frame.Visible = GuiVisible end
+    if Input.UserInputType == Enum.UserInputType.MouseButton2 and AimbotEnabled then IsAiming = true end
+end)
+
+UIS.InputEnded:Connect(function(Input)
+    if Input.KeyCode == Enum.KeyCode.W then Keys.W = false end
+    if Input.KeyCode == Enum.KeyCode.A then Keys.A = false end
+    if Input.KeyCode == Enum.KeyCode.S then Keys.S = false end
+    if Input.KeyCode == Enum.KeyCode.D then Keys.D = false end
+    if Input.KeyCode == Enum.KeyCode.Space then Keys.Up = false end
+    if Input.KeyCode == Enum.KeyCode.LeftShift then Keys.Down = false end
+    if Input.UserInputType == Enum.UserInputType.MouseButton2 then IsAiming = false CurrentTarget = nil end
+end)
+
+-- MAIN RENDER LOOP
+RunService.RenderStepped:Connect(function()
+    local MousePos = UIS:GetMouseLocation()
+    local TopbarInset = GuiService:GetGuiInset()
+    
+    FOVCircle.Position = UDim2.fromOffset(MousePos.X, MousePos.Y - TopbarInset.Y)
+    FOVCircle.Size = UDim2.fromOffset(FOVRadius * 2, FOVRadius * 2)
+
+    local Hue = (tick() * 0.25) % 1
+    local DynamicRainbowColor = Color3.fromHSV(Hue, 1, 1)
+    
+    CircleUIStroke.Color = DynamicRainbowColor
+    FrameStroke.Color = DynamicRainbowColor
+    TitleLabel.TextColor3 = DynamicRainbowColor 
+    FlyButton.TextColor3 = DynamicRainbowColor
+    SpeedBox.TextColor3 = DynamicRainbowColor
+    HighlightButton.TextColor3 = DynamicRainbowColor
+    FOVBox.TextColor3 = DynamicRainbowColor
+    AimbotToggleButton.TextColor3 = DynamicRainbowColor
+    AntiFlingButton.TextColor3 = DynamicRainbowColor
+    NoclipButton.TextColor3 = DynamicRainbowColor
+    TPToolButton.TextColor3 = DynamicRainbowColor
+    XrayButton.TextColor3 = DynamicRainbowColor
+    PlayerTPBox.TextColor3 = DynamicRainbowColor
+    PlayerTPButton.TextColor3 = DynamicRainbowColor
+    
+    SpeedBox.PlaceholderColor3 = Color3.fromHSV(Hue, 0.6, 0.6)
+    FOVBox.PlaceholderColor3 = Color3.fromHSV(Hue, 0.6, 0.6)
+    PlayerTPBox.PlaceholderColor3 = Color3.fromHSV(Hue, 0.6, 0.6)
+
+    if tick() - LastNPCCheck > 1.5 then
+        LastNPCCheck = tick()
+        updateNPCCache()
+    end
+
+    -- Fast Highlight Updates
+    for _, Plr in ipairs(Players:GetPlayers()) do
+        if Plr ~= Player and Plr.Character then
+            updateHighlightState(Plr.Character)
+            local Highlight = Plr.Character:FindFirstChild("RainbowHighlight")
+            if Highlight and Highlight.Enabled then
+                Highlight.FillColor = DynamicRainbowColor
+                Highlight.OutlineColor = DynamicRainbowColor
+            end
+        end
+    end
+    
+    if NPCDetectorEnabled then
+        for _, Npc in ipairs(CachedNPCs) do
+            if Npc:IsDescendantOf(workspace) then
+                updateHighlightState(Npc)
+                local Highlight = Npc:FindFirstChild("RainbowHighlight")
+                if Highlight and Highlight.Enabled then
+                    Highlight.FillColor = DynamicRainbowColor
+                    Highlight.OutlineColor = DynamicRainbowColor
+                end
+            end
+        end
+    end
+
+    -- AIMBOT LOGIC
+    if AimbotEnabled and IsAiming then
+        CurrentTarget = getClosestTarget()
+        if CurrentTarget and isTargetValid(CurrentTarget) then
+            Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, CurrentTarget.Position)
+        end
+    end
+
+    -- NOCLIP
+    if NoclipEnabled and Player.Character then
+        for _, Part in ipairs(Player.Character:GetDescendants()) do
+            if Part:IsA("BasePart") then Part.CanCollide = false end
+        end
+    end
+
+    -- ANTI-FLING
+    if AntiFlingEnabled then
+        local Character, _, HRP = getCharacter()
+        if Character and HRP then
+            if HRP.AssemblyAngularVelocity.Magnitude > 50 then HRP.AssemblyAngularVelocity = Vector3.zero end
+            for _, OtherPlayer in ipairs(Players:GetPlayers()) do
+                if OtherPlayer ~= Player and OtherPlayer.Character then
+                    local OtherHRP = OtherPlayer.Character:FindFirstChild("HumanoidRootPart")
+                    local OtherHumanoid = OtherPlayer.Character:FindFirstChildOfClass("Humanoid")
+                    if OtherHRP and OtherHumanoid and OtherHumanoid.Health > 0 then
+                        if (HRP.Position - OtherHRP.Position).Magnitude < 18 then 
+                            for _, Part in ipairs(OtherPlayer.Character:GetChildren()) do
+                                if Part:IsA("BasePart") then
+                                    Part.CanCollide = false
+                                    Part.AssemblyLinearVelocity = Vector3.zero
+                                    Part.AssemblyAngularVelocity = Vector3.zero
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- FLY
+    if Flying then
+        local Character, _, HRP = getCharacter()
+        local BV = HRP and HRP:FindFirstChild("FlyVelocity")
+        if BV then
+            HRP.CFrame = CFrame.lookAt(HRP.Position, HRP.Position + Camera.CFrame.LookVector)
+            local MoveDirection = Vector3.zero
+            if Keys.W then MoveDirection += Camera.CFrame.LookVector end
+            if Keys.S then MoveDirection -= Camera.CFrame.LookVector end
+            if Keys.A then MoveDirection -= Camera.CFrame.RightVector end
+            if Keys.D then MoveDirection += Camera.CFrame.RightVector end
+            if Keys.Up then MoveDirection += Vector3.yAxis end
+            if Keys.Down then MoveDirection -= Vector3.yAxis end
+            BV.Velocity = MoveDirection.Magnitude > 0 and MoveDirection.Unit * FlySpeed or Vector3.zero
+        end
+    end
+end)
